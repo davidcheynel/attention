@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Compteur d’écoute — Jeu d’attention</title>
+  <style>
+    :root{
+      --bg:#0f172a;
+      --card:#111827;
+      --muted:#94a3b8;
+      --accent:#22c55e;
+      --accent-2:#3b82f6;
+      --danger:#ef4444;
+    }
+    html,body{height:100%}
+    body{
+      margin:0; font-family:Inter, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial;
+      background:linear-gradient(180deg,#0b1220, var(--bg)); color:#e5e7eb; display:flex; align-items:center; justify-content:center;
+    }
+    .app{ width:clamp(320px, 90vw, 900px); }
+    .card{ background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08); border-radius:20px; padding:24px; box-shadow:0 10px 40px rgba(0,0,0,0.35); }
+    h1{ font-size:clamp(20px,3vw,32px); margin:0 0 6px }
+    p.sub{ color:var(--muted); margin:0 0 18px }
+    .row{ display:flex; gap:12px; flex-wrap:wrap; align-items:center }
+    input[type="text"]{ flex:1 1 280px; padding:12px 14px; border-radius:12px; border:1px solid rgba(255,255,255,0.12); background:#0b1020; color:#e5e7eb }
+    input[type="file"]{ color:var(--muted) }
+    button{ cursor:pointer; border:0; border-radius:14px; padding:12px 16px; font-weight:600; transition:transform .04s ease, filter .2s ease }
+    button:active{ transform:translateY(1px) }
+    .btn{ background:#1f2937; color:#e5e7eb }
+    .primary{ background:var(--accent-2); color:white }
+    .success{ background:var(--accent); color:#052e16 }
+    .danger{ background:var(--danger); color:white }
+    .ghost{ background:transparent; color:#e5e7eb; border:1px dashed rgba(255,255,255,0.2) }
+    .grid{ display:grid; grid-template-columns: 1fr; gap:16px }
+    @media (min-width: 860px){ .grid{ grid-template-columns: 1.25fr .75fr } }
+    .counter{ font-size:clamp(42px, 8vw, 84px); font-weight:800; text-align:center; margin:8px 0 }
+    .bigTap{
+      display:flex; align-items:center; justify-content:center; text-align:center;
+      background:linear-gradient(180deg, rgba(34,197,94,0.12), rgba(59,130,246,0.12));
+      border:1px solid rgba(255,255,255,0.12); border-radius:22px; padding:22px; min-height:160px;
+      outline:0; user-select:none
+    }
+    .bigTap:hover{ filter:brightness(1.05) }
+    .kbd{ font-family: monospace; background:#0b1020; color:#e5e7eb; padding:2px 8px; border-radius:8px; border:1px solid rgba(255,255,255,0.12) }
+    .small{ font-size:12px; color:var(--muted) }
+    .list{ max-height:260px; overflow:auto; border:1px solid rgba(255,255,255,0.08); border-radius:12px }
+    .list table{ width:100%; border-collapse:collapse; font-size:14px }
+    .list th,.list td{ padding:10px 12px; border-bottom:1px solid rgba(255,255,255,0.06) }
+    .pill{ display:inline-flex; align-items:center; gap:8px; padding:8px 12px; border-radius:999px; background:#0b1020; border:1px solid rgba(255,255,255,0.12) }
+    .footer{ display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-top:10px }
+    .progress{ height:10px; background:#0b1020; border:1px solid rgba(255,255,255,0.1); border-radius:999px; overflow:hidden }
+    .bar{ height:100%; width:0%; background:linear-gradient(90deg,var(--accent), var(--accent-2)) }
+    .hidden{ display:none }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="card">
+      <h1>Compteur d’écoute — clic par mot</h1>
+      <p class="sub">Appuyez sur <span class="kbd">Espace</span> pour compter, <span class="kbd">Retour</span> pour annuler, <span class="kbd">R</span> pour réinitialiser.</p>
+
+      <div class="row" style="margin-bottom:16px">
+        <input id="audioUrl" type="text" placeholder="Coller l’URL d’un fichier MP3 (facultatif)" />
+        <input id="audioFile" type="file" accept="audio/mpeg,audio/mp3,audio/*" />
+        <button id="loadBtn" class="btn">Charger</button>
+        <button id="startBtn" class="primary">▶ Start</button>
+        <button id="pauseBtn" class="btn">⏸︎ Pause</button>
+      </div>
+
+      <audio id="player" class="hidden" controls></audio>
+
+      <div class="grid">
+        <div>
+          <div class="pill" style="margin-bottom:10px">
+            <span>Objectif (facultatif) :</span>
+            <input id="target" type="number" min="1" placeholder="ex. 8" style="width:90px; padding:6px 8px; border-radius:8px; border:1px solid rgba(255,255,255,0.12); background:#0b1020; color:#e5e7eb" />
+            <span id="targetInfo" class="small"></span>
+          </div>
+
+          <div id="tap" class="bigTap" role="button" tabindex="0" aria-label="Compter un mot">
+            <div>
+              <div class="counter" id="count">0</div>
+              <div class="small">Cliquez ici ou appuyez sur <span class="kbd">Espace</span> dès que vous entendez le mot.</div>
+            </div>
+          </div>
+
+          <div class="footer">
+            <div class="row">
+              <button id="undoBtn" class="btn">↶ Annuler</button>
+              <button id="resetBtn" class="danger">⟲ Réinitialiser</button>
+              <button id="exportBtn" class="success">⤓ Exporter (CSV)</button>
+            </div>
+            <div class="progress" style="flex:1 1 200px">
+              <div id="bar" class="bar"></div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="list">
+            <table>
+              <thead>
+                <tr><th>#</th><th>Temps (mm:ss.ms)</th><th>Depuis le précédent</th></tr>
+              </thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const player = document.getElementById('player');
+    const startBtn = document.getElementById('startBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const loadBtn  = document.getElementById('loadBtn');
+    const fileIn   = document.getElementById('audioFile');
+    const urlIn    = document.getElementById('audioUrl');
+
+    const tap = document.getElementById('tap');
+    const countEl = document.getElementById('count');
+    const rows = document.getElementById('rows');
+    const bar = document.getElementById('bar');
+    const target = document.getElementById('target');
+    const targetInfo = document.getElementById('targetInfo');
+
+    let clicks = [];
+
+    function fmtTime(s){
+      if (isNaN(s) || s === Infinity) return '—';
+      const m = Math.floor(s / 60);
+      const sec = s % 60;
+      const whole = Math.floor(sec);
+      const ms = Math.round((sec - whole) * 1000);
+      return `${String(m).padStart(2,'0')}:${String(whole).padStart(2,'0')}.${String(ms).padStart(3,'0')}`;
+    }
+
+    function updateUI(){
+      countEl.textContent = clicks.length;
+      rows.innerHTML = clicks.map((c,i)=>`<tr><td>${i+1}</td><td>${fmtTime(c.t)}</td><td>${fmtTime(c.delta)}</td></tr>`).join('');
+      const tgt = Number(target.value || 0);
+      if (tgt>0){
+        const pct = Math.min(100, Math.round((clicks.length / tgt) * 100));
+        bar.style.width = pct + '%';
+        targetInfo.textContent = ` ${clicks.length} / ${tgt}`;
+      } else {
+        bar.style.width = '0%';
+        targetInfo.textContent = '';
+      }
+    }
+
+    function addClick(){
+      const t = isFinite(player.currentTime) ? player.currentTime : 0;
+      const prev = clicks[clicks.length-1]?.t ?? t;
+      clicks.push({ t, delta: t - prev });
+      updateUI();
+      tap.animate([{transform:'scale(1)'},{transform:'scale(0.98)'},{transform:'scale(1)'}], {duration:120});
+    }
+
+    function undo(){ clicks.pop(); updateUI(); }
+    function reset(){ clicks = []; updateUI(); }
+
+    function exportCSV(){
+      const lines = ["index,time_seconds,time_readable,delta_seconds,delta_readable"]; 
+      clicks.forEach((c,i)=>{
+        lines.push([i+1, c.t.toFixed(3), fmtTime(c.t), c.delta.toFixed(3), fmtTime(c.delta)].join(','));
+      });
+      const blob = new Blob([lines.join('\n')], {type:'text/csv;charset=utf-8;'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'compteur_ecoute.csv';
+      document.body.appendChild(a); a.click(); a.remove();
+    }
+
+    loadBtn.onclick = () => {
+      if (fileIn.files && fileIn.files[0]){
+        const file = fileIn.files[0];
+        player.src = URL.createObjectURL(file);
+        player.classList.remove('hidden');
+      } else if (urlIn.value.trim()){
+        player.src = urlIn.value.trim();
+        player.crossOrigin = 'anonymous';
+        player.classList.remove('hidden');
+      } else {
+        alert('Choisissez un MP3 (ou collez une URL) puis cliquez sur Charger.');
+      }
+    };
+
+    startBtn.onclick = () => { player.play(); };
+    pauseBtn.onclick = () => { player.pause(); };
+
+    tap.addEventListener('click', addClick);
+    document.getElementById('undoBtn').onclick = undo;
+    document.getElementById('resetBtn').onclick = reset;
+    document.getElementById('exportBtn').onclick = exportCSV;
+
+    window.addEventListener('keydown', (e)=>{
+      if (e.target.tagName === 'INPUT') return;
+      if (e.code === 'Space'){ e.preventDefault(); addClick(); }
+      if (e.code === 'Backspace'){ e.preventDefault(); undo(); }
+      if (e.key.toLowerCase() === 'r'){ e.preventDefault(); reset(); }
+      if (e.key.toLowerCase() === 's'){ e.preventDefault(); player.play(); }
+      if (e.key.toLowerCase() === 'p'){ e.preventDefault(); player.pause(); }
+    });
+
+    updateUI();
+  </script>
+</body>
+</html>
